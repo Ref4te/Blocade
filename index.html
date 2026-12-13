@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blocade — игра со стенками</title>
+<meta name="description" content="Blocade — стратегия со стенками для двух игроков. Играйте с другом онлайн по ссылке или вдвоём на одном экране.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9cf9f,#1a120c);--ink:light-dark(#2a1b10,#f3e5cf);--mut:light-dark(#6e5239,#bba383);--frame:light-dark(#8a5328,#5c371b);--cell:light-dark(#f4d6a2,#c99a62);--card:light-dark(#f6e4c2,#271c13);--line:light-dark(#c8a472,#4a3626);--wall:light-dark(#3a2312,#f0dcb8);--red:#d2392b;--ivory:#f9f3e6;--blue:#2462d4;--bad:#e3463c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid var(--line);background:var(--card);cursor:pointer;font-weight:700}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.pri:hover:not(:disabled){border-color:var(--ink)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:18px max(4vw,16px) 6px;max-width:1240px;margin:0 auto}
+h1{font:400 clamp(34px,5vw,48px)/1.05 Righteous,Nunito,sans-serif;margin:0;letter-spacing:.5px}
+header p{margin:0;color:var(--mut);font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(290px,1fr);gap:clamp(16px,3vw,36px);padding:8px max(4vw,16px) 28px;max-width:1240px;margin:0 auto;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+#play{display:grid;gap:10px;justify-items:center}
+#play>*{width:100%;max-width:580px}
+.bar{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:2px 12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:8px 12px}
+.bar.on{border-color:var(--ink)}
+.bar b{font-size:17px}
+.bar small{color:var(--mut);font-weight:600;margin-left:6px}
+.clock{grid-row:span 2;font:400 26px Righteous,sans-serif;padding:2px 10px;border-radius:10px;font-variant-numeric:tabular-nums}
+.bar.on .clock{background:var(--ink);color:var(--bg)}
+.clock.low{color:var(--bad)!important}
+.pawn{grid-row:span 2;width:30px;height:30px;border-radius:50%;box-shadow:inset -3px -4px 0 rgba(0,0,0,.25),0 2px 3px rgba(0,0,0,.3)}
+.pawn.r{background:var(--red)}.pawn.w{background:var(--ivory);border:1px solid #9c8b70}
+.stock{display:flex;gap:3px;align-items:center;height:18px}
+.stock i{width:6px;height:16px;border-radius:2px;background:var(--wall)}
+.stock i.u{opacity:.15}
+#board{width:100%;height:auto;max-height:calc(100vh - 210px);touch-action:manipulation;user-select:none;-webkit-user-select:none;display:block;cursor:pointer}
+.frame{fill:var(--frame)}
+.cell{fill:var(--cell)}
+.goal{fill:var(--red);opacity:.14}
+.goal.w{fill:#fff;opacity:.35}
+.lbl{fill:light-dark(#f3dcb4,#e6cfa6);font:700 13px Nunito,sans-serif;text-anchor:middle;dominant-baseline:middle}
+.wl{fill:#3a2312;stroke:#1a0d05;stroke-width:1}
+:root[data-theme=dark] .wl{fill:#2a170a}
+.last{stroke:#f2b233;stroke-width:3}
+.ghost{opacity:.5}
+.badw{fill:var(--bad)!important;opacity:.55}
+.dot{fill:var(--ink);opacity:.3}
+.hovc{fill:var(--ink);opacity:.12}
+.from{fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:4 4;opacity:.45}
+.shad{fill:#000;opacity:.22}
+</style>
+<header>
+<h1>Blocade</h1>
+<p>Стратегия со стенками · 2 игрока · онлайн или на одном экране</p>
+</header>
+<main>
+<div id="play">
+<div class="bar" id="btop"><div class="pawn w" id="ptop"></div><div><b id="ntop">Белые</b><small id="stop"></small></div><div class="clock" id="ctop" hidden>5:00</div><div class="stock" id="wtop"></div></div>
+<svg id="board" viewBox="0 0 560 560" role="img" aria-label="Игровое поле 9 на 9">
+<defs>
+<radialGradient id="gr" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ff8a70"/><stop offset=".55" stop-color="#d2392b"/><stop offset="1" stop-color="#8e1d14"/></radialGradient>
+<radialGradient id="gw" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#f1e8d6"/><stop offset="1" stop-color="#b9aa8e"/></radialGradient>
+</defs>
+<g id="g"></g><g id="labels"></g>
+</svg>
+<div class="bar" id="bbot"><div class="pawn r" id="pbot"></div><div><b id="nbot">Красные</b><small id="sbot"></small></div><div class="clock" id="cbot" hidden>5:00</div><div class="stock" id="wbot"></div></div>
+</div>
+
+<style>
+aside{display:grid;gap:14px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px}
+#status h2{font:400 26px/1.1 Righteous,Nunito,sans-serif;margin:0 0 4px}
+#status p{margin:0;color:var(--mut);font-weight:600}
+#msg{margin-top:8px!important;color:var(--bad)!important;font-weight:700}
+#msg:empty{display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>button{flex:1 1 auto}
+.card h3{margin:14px 0 8px;font-size:16px}
+.card h3:first-child{margin-top:0}
+.hint{color:var(--mut);font-size:14px;margin:8px 0 0}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.chips button{padding:6px 4px;font-size:15px}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:light-dark(#fff6e4,#3a2a1d)}
+#fjoin{display:flex;gap:8px;margin-top:10px}
+#icode{flex:1;min-height:44px;font-size:16px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:light-dark(#fffaf0,#1c140e);text-transform:uppercase;letter-spacing:2px;font-weight:800}
+#open{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#open li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0 6px 12px;border:1px solid var(--line);border-radius:12px}
+#open li b{letter-spacing:2px}
+#open .who{color:var(--mut);font-size:14px;flex:1}
+#open li button{min-height:40px}
+#open .empty{border:0;padding:0}
+#gcode{font:400 30px Righteous,sans-serif;letter-spacing:4px}
+#bplace{width:100%;margin-top:10px}
+</style>
+<aside>
+<section class="card" id="status" aria-live="polite"><h2 id="st1">Выберите режим</h2><p id="st2"></p><p id="msg"></p>
+<button id="bplace" class="pri" hidden>Поставить стенку</button></section>
+
+<section class="card" id="gbox" hidden>
+<div id="gonline">
+<div class="hint" style="margin:0">Код игры</div><div id="gcode">—</div>
+<p class="hint" id="conn" style="margin-top:4px">—</p>
+<div class="row" style="margin-top:8px" id="sharerow">
+<button id="bcopy" class="pri">Скопировать ссылку для друга</button>
+<button id="bshare" hidden>Отправить…</button>
+</div>
+</div>
+<div class="row" style="margin-top:10px">
+<button id="bundo" hidden>Вернуть ход</button>
+<button id="bres">Сдаться</button>
+<button id="brem">Новая партия</button>
+<button id="bleave">Выйти</button>
+</div>
+</section>
+
+<section class="card" id="lobby">
+<h3>Часы</h3>
+<div class="chips" id="tcs">
+<button data-t="0" aria-pressed="false">Без часов</button>
+<button data-t="1" aria-pressed="false">1 мин</button>
+<button data-t="3" aria-pressed="true">3 мин</button>
+<button data-t="5" aria-pressed="false">5 мин</button>
+</div>
+<h3>С другом онлайн</h3>
+<button id="bnew" class="pri" style="width:100%">Создать игру и получить ссылку</button>
+<button id="bresume" style="width:100%;margin-top:8px" hidden>Вернуться к партии</button>
+<form id="fjoin"><input id="icode" maxlength="4" placeholder="Код друга" autocomplete="off" aria-label="Код игры"><button id="bjoin">Подключиться</button></form>
+<p class="hint" id="net">Связь идёт напрямую между вашими устройствами — ходы приходят почти мгновенно. Регистрация не нужна.</p>
+<h3>На одном устройстве</h3>
+<button id="blocal" style="width:100%">Играть вдвоём на этом экране</button>
+</section>
+</aside>
+</main>
+
+<style>
+#rules{padding:6px max(4vw,16px) 40px;max-width:1240px;margin:0 auto}
+#rules h2{font:400 26px/1.1 Righteous,sans-serif;margin:0 0 12px}
+#rules ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;padding:0;margin:0;list-style:none}
+#rules li{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px 16px}
+#rules li b{display:block;margin-bottom:2px}
+</style>
+<section id="rules">
+<h2>Как играть</h2>
+<ol>
+<li><b>Цель</b>Первым довести свою фишку до противоположного края поля (подсвеченный ряд).</li>
+<li><b>Ход</b>За ход делаете одно из двух: двигаете фишку на клетку (нажмите на точку) или ставите стенку (нажмите в щель между клетками).</li>
+<li><b>Прыжок</b>Если соперник стоит рядом, через него можно перепрыгнуть. Если за ним стенка или край — можно уйти по диагонали.</li>
+<li><b>Стенки</b>У каждого 10 стенок длиной в две клетки. Пересекать другие стенки и полностью запирать путь кому-либо нельзя.</li>
+</ol>
+</section>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const N=9,P=56,C=46,M=28,BW=2*M+N*P,WALLS=10;
+const OPP={r:'w',w:'r'},NM={r:'Красные',w:'Белые'},GOAL={r:0,w:8};
+const D=[[1,0],[-1,0],[0,1],[0,-1]];
+const $=id=>document.getElementById(id);
+const svg=$('board'),g=$('g'),lab=$('labels');
+
+const fresh=tc=>({p:{r:[4,8],w:[4,0]},walls:[],left:{r:WALLS,w:WALLS},turn:'r',win:null,why:null,n:1,last:null,tc:tc||0,clock:{r:(tc||0)*6e4,w:(tc||0)*6e4},ts:null});
+const clone=s=>JSON.parse(JSON.stringify(s));
+const pk=k=>{const [x,y]=k.slice(1).split(',').map(Number);return [k[0],x,y]};
+
+function edges(walls){
+  const s=new Set();
+  for(const k of walls){const [o,x,y]=pk(k);
+    if(o==='v'){s.add('E'+(x-1)+','+(y-1));s.add('E'+(x-1)+','+y)}
+    else{s.add('S'+(x-1)+','+(y-1));s.add('S'+x+','+(y-1))}}
+  return s;
+}
+function can(ed,x,y,nx,ny){
+  if(nx<0||ny<0||nx>=N||ny>=N)return false;
+  if(nx===x+1)return !ed.has('E'+x+','+y);
+  if(nx===x-1)return !ed.has('E'+nx+','+y);
+  if(ny===y+1)return !ed.has('S'+x+','+y);
+  return !ed.has('S'+x+','+ny);
+}
+function moves(s,c){
+  const [x,y]=s.p[c],[ox,oy]=s.p[OPP[c]],ed=edges(s.walls),out=[];
+  for(const [a,b] of D){const nx=x+a,ny=y+b;
+    if(!can(ed,x,y,nx,ny))continue;
+    if(nx!==ox||ny!==oy){out.push([nx,ny]);continue}
+    const jx=nx+a,jy=ny+b;
+    if(can(ed,nx,ny,jx,jy)){out.push([jx,jy]);continue}
+    for(const [e,f] of (a?[[0,1],[0,-1]]:[[1,0],[-1,0]])){
+      const kx=nx+e,ky=ny+f;if(can(ed,nx,ny,kx,ky))out.push([kx,ky])}}
+  return out;
+}
+function reach(walls,from,row){
+  const ed=edges(walls),seen=new Set([from+'']),q=[from];
+  while(q.length){const [x,y]=q.shift();if(y===row)return true;
+    for(const [a,b] of D){const nx=x+a,ny=y+b,k=nx+','+ny;
+      if(!seen.has(k)&&can(ed,x,y,nx,ny)){seen.add(k);q.push([nx,ny])}}}
+  return false;
+}
+function wallWhy(s,k,c){
+  const [o,x,y]=pk(k);
+  if(x<1||x>N-1||y<1||y>N-1)return 'Сюда стенку не поставить';
+  if(c&&s.left[c]<1)return 'Стенки закончились — можно только ходить';
+  const ws=new Set(s.walls);
+  const cf=o==='v'?['v'+x+','+y,'v'+x+','+(y-1),'v'+x+','+(y+1),'h'+x+','+y]:['h'+x+','+y,'h'+(x-1)+','+y,'h'+(x+1)+','+y,'v'+x+','+y];
+  if(cf.some(q=>ws.has(q)))return 'Стенки не могут пересекаться или накладываться';
+  const w=[...s.walls,k];
+  if(!reach(w,s.p.r,GOAL.r)||!reach(w,s.p.w,GOAL.w))return 'Нельзя полностью перекрыть путь к краю';
+  return '';
+}
+function act(s,c,a){
+  const n=clone(s),now=Date.now();
+  if(n.tc&&n.ts){n.clock[c]=Math.max(0,n.clock[c]-(now-n.ts))}
+  if(a.to){n.last={c,from:n.p[c].slice(),to:a.to.slice()};n.p[c]=a.to.slice();if(a.to[1]===GOAL[c]){n.win=c;n.why='goal'}}
+  else{n.walls.push(a.wall);n.left[c]--;n.last={c,wall:a.wall}}
+  n.turn=OPP[c];n.n++;n.ts=now;
+  return n;
+}
+const valid=s=>{try{return !!(s&&s.p&&s.p.r.length===2&&s.p.w.length===2&&Array.isArray(s.walls)&&s.left&&(s.turn==='r'||s.turn==='w'))}catch(e){return false}};
+
+/* ---------- state ---------- */
+const PFX='blocade-kz-game-';
+let mode=null,st=fresh(3),hist=[],tcPick=3;
+let peer=null,conn=null,isHost=false,hostColor='r',code=null,offset=0,ping=null,retries=0,netNote='';
+let hov=null,pendW=null,ptype='mouse',msg='';
+
+const linked=()=>!!(conn&&conn.open);
+const myColor=()=>mode!=='online'?null:isHost?hostColor:OPP[hostColor];
+const ctrl=()=>{if(!mode||st.win)return null;if(mode==='local')return st.turn;
+  if(!linked())return null;return myColor()===st.turn?st.turn:null};
+const flip=()=>mode==='online'&&myColor()==='w';
+const setMsg=t=>{msg=t;$('msg').textContent=t};
+const now=()=>Date.now()+(mode==='online'&&!isHost?offset:0);
+const left=c=>{if(!st.tc)return null;let v=st.clock[c];if(!st.win&&st.ts&&st.turn===c)v-=now()-st.ts;return Math.max(0,v)};
+const ss=k=>k==='blocade-host'?sessionStorage:localStorage;
+const store={get(k){try{return JSON.parse(ss(k).getItem(k))}catch(e){return null}},set(k,v){try{ss(k).setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{ss(k).removeItem(k)}catch(e){}}};
+
+/* ---------- board ---------- */
+const cx=x=>M+x*P+(P-C)/2,cc=x=>M+x*P+P/2;
+function wallRect(k,cls){
+  const [o,x,y]=pk(k);
+  return o==='v'?`<rect x="${M+x*P-4.5}" y="${M+(y-1)*P+4}" width="9" height="${2*P-8}" rx="3" class="wl ${cls}"/>`
+    :`<rect x="${M+(x-1)*P+4}" y="${M+y*P-4.5}" width="${2*P-8}" height="9" rx="3" class="wl ${cls}"/>`;
+}
+function drawBoard(){
+  const c=ctrl();let h=`<rect x="3" y="3" width="${BW-6}" height="${BW-6}" rx="18" class="frame"/>`;
+  for(const k of ['r','w'])for(let x=0;x<N;x++)h+=`<rect x="${cx(x)-1}" y="${cx(GOAL[k])-1}" width="${C+2}" height="${C+2}" rx="6" class="goal ${k}"/>`;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)h+=`<rect x="${cx(x)+2}" y="${cx(y)+2}" width="${C-4}" height="${C-4}" rx="5" class="cell"/>`;
+  const L=st.last;
+  if(L&&L.from)h+=`<circle cx="${cc(L.from[0])}" cy="${cc(L.from[1])}" r="15" class="from"/>`;
+  for(const k of st.walls)h+=wallRect(k,L&&L.wall===k?'last':'');
+  if(c){
+    const mv=moves(st,c);
+    for(const [x,y] of mv)h+=`<circle cx="${cc(x)}" cy="${cc(y)}" r="8" class="dot"/>`;
+    const k=pendW||(hov&&hov.w);
+    if(k)h+=wallRect(k,(pendW===k?'':'ghost ')+(wallWhy(st,k,c)?'badw':''));
+    else if(hov&&hov.c&&mv.some(q=>q[0]===hov.c[0]&&q[1]===hov.c[1]))h+=`<rect x="${cx(hov.c[0])+2}" y="${cx(hov.c[1])+2}" width="${C-4}" height="${C-4}" rx="5" class="hovc"/>`;
+  }
+  for(const k of ['r','w']){const [x,y]=st.p[k];
+    h+=`<ellipse cx="${cc(x)+2}" cy="${cc(y)+6}" rx="17" ry="12" class="shad"/><circle cx="${cc(x)}" cy="${cc(y)}" r="17" fill="url(#g${k})" stroke="${k==='r'?'#6d140c':'#7d6c52'}" stroke-width="1.5"/>`}
+  g.innerHTML=h;
+  g.setAttribute('transform',flip()?`rotate(180 ${BW/2} ${BW/2})`:'');
+  let l='';const f=flip();
+  for(let j=0;j<N;j++){const x=f?N-1-j:j,y=f?N-1-j:j;
+    l+=`<text x="${cc(j)}" y="${M+N*P+12}" class="lbl">${'abcdefghi'[x]}</text><text x="${M/2}" y="${cc(j)}" class="lbl">${N-y}</text>`}
+  lab.innerHTML=l;
+}
+function pick(e){
+  const m=g.getScreenCTM();if(!m)return null;
+  const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+  const p=pt.matrixTransform(m.inverse()),fx=(p.x-M)/P,fy=(p.y-M)/P;
+  if(fx<-.3||fy<-.3||fx>N+.3||fy>N+.3)return null;
+  const rx=Math.round(fx),ry=Math.round(fy),dx=Math.abs(fx-rx),dy=Math.abs(fy-ry),T=.2;
+  const vOk=rx>=1&&rx<=N-1&&dx<T,hOk=ry>=1&&ry<=N-1&&dy<T;
+  const cl=(v,a,b)=>Math.min(b,Math.max(a,v));
+  if(vOk&&(!hOk||dx<=dy))return {w:'v'+rx+','+cl(ry,1,N-1)};
+  if(hOk)return {w:'h'+cl(rx,1,N-1)+','+ry};
+  const x=Math.floor(fx),y=Math.floor(fy);
+  return x>=0&&y>=0&&x<N&&y<N?{c:[x,y]}:null;
+}
+const same=(a,b)=>a===b||(a&&b&&a.w===b.w&&(a.c+'')===(b.c+''));
+svg.addEventListener('pointerdown',e=>{ptype=e.pointerType});
+svg.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!ctrl())return;const h=pick(e);if(!same(h,hov)){hov=h;drawBoard()}});
+svg.addEventListener('pointerleave',()=>{if(hov){hov=null;drawBoard()}});
+svg.addEventListener('click',e=>{
+  const c=ctrl();
+  if(!c){if(mode==='online'&&!st.win&&linked())setMsg('Сейчас ход соперника');return}
+  const h=pick(e);if(!h)return;
+  if(h.c){const ok=moves(st,c).some(q=>q[0]===h.c[0]&&q[1]===h.c[1]);
+    if(ok){pendW=null;play({to:h.c})}else{pendW=null;setMsg('Фишка ходит на соседнюю клетку (или прыгает через соперника)');render()}
+    return}
+  const why=wallWhy(st,h.w,c);
+  if(why){pendW=ptype==='touch'?h.w:null;setMsg(why);render();return}
+  if(ptype==='touch'&&pendW!==h.w){pendW=h.w;setMsg('');render();return}
+  pendW=null;play({wall:h.w});
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pendW){pendW=null;render()}});
+$('bplace').onclick=()=>{const c=ctrl();if(c&&pendW&&!wallWhy(st,pendW,c)){const w=pendW;pendW=null;play({wall:w})}};
+
+
+/* ---------- panel ---------- */
+const fmt=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function drawBars(){
+  const bot=flip()?'w':'r',top=OPP[bot],me=myColor();
+  for(const [pos,c] of [['top',top],['bot',bot]]){
+    $('p'+pos).className='pawn '+c;$('n'+pos).textContent=NM[c];
+    $('s'+pos).textContent=mode==='online'?(c===me?'· вы':'· соперник'+(linked()?'':' (не подключён)')):'';
+    let w='';for(let i=0;i<WALLS;i++)w+=`<i${i<st.left[c]?'':' class="u"'}></i>`;$('w'+pos).innerHTML=w;
+    $('b'+pos).classList.toggle('on',!!mode&&!st.win&&st.turn===c);
+  }
+  tick();
+}
+function tick(){
+  const bot=flip()?'w':'r';
+  for(const [pos,c] of [['top',OPP[bot]],['bot',bot]]){const el=$('c'+pos),v=left(c);
+    el.hidden=v===null;if(v!==null){el.textContent=fmt(v);el.classList.toggle('low',v<15e3)}}
+}
+function drawPanel(){
+  const c=ctrl(),me=myColor();let a,b;
+  if(!mode){a='Blocade';b='Создайте игру и отправьте другу ссылку — или играйте вдвоём на одном экране.'}
+  else if(st.win){const why=st.why==='time'?'кончилось время':st.why==='resign'?'сдача':'';
+    a=`${NM[st.win]} победили!`;
+    b=(me?(me===st.win?'Вы выиграли':'Вы проиграли'):'Партия окончена')+(why?' ('+why+')':'')+'. Сыграем ещё?'}
+  else if(mode==='online'&&!linked()){a=isHost?'Ждём соперника':'Подключаемся…';
+    b=isHost?'Отправьте другу ссылку или код. Партия начнётся, как только он откроет её.':'Соединяемся с создателем игры.'}
+  else if(!c){a=`Ходят ${NM[st.turn].toLowerCase()}`;b='Ждём ход соперника.'}
+  else{a=mode==='local'?`Ходят ${NM[c].toLowerCase()}`:'Ваш ход';
+    b=st.left[c]?'Нажмите на точку, чтобы сходить, или в щель между клетками, чтобы поставить стенку.':'Стенки закончились — только ходы фишкой.'}
+  $('st1').textContent=a;$('st2').textContent=b;$('msg').textContent=msg;
+  $('bplace').hidden=!(c&&pendW&&!wallWhy(st,pendW,c));
+  $('gbox').hidden=!mode;$('lobby').hidden=!!mode;
+  $('gonline').hidden=mode!=='online';$('sharerow').hidden=!isHost||linked();
+  $('gcode').textContent=code||'—';
+  $('conn').textContent=mode!=='online'?'':netNote||(linked()?'Соперник на связи'+(ping!==null?` · пинг ${ping} мс`:''):(isHost?'Ждём подключения…':'Нет связи'));
+  $('bundo').hidden=mode!=='local'||!hist.length;
+  $('bres').hidden=!mode||!!st.win||(mode==='online'&&!linked());
+  $('brem').hidden=mode==='online'&&!linked();
+  $('bshare').hidden=!navigator.share;
+  const s=store.get('blocade-host');
+  $('bresume').hidden=!(s&&s.code&&valid(s.st)&&!s.st.win);
+  if(!$('bresume').hidden)$('bresume').textContent='Вернуться к партии '+s.code;
+}
+function render(){drawBoard();drawBars();drawPanel()}
+
+/* ---------- actions ---------- */
+function legal(s,c,a){
+  if(!a||s.win||s.turn!==c)return false;
+  if(Array.isArray(a.to))return moves(s,c).some(q=>q[0]===a.to[0]&&q[1]===a.to[1]);
+  if(typeof a.wall==='string'&&/^[vh][1-8],[1-8]$/.test(a.wall))return !wallWhy(s,a.wall,c);
+  return false;
+}
+function hostApply(c,a){
+  if(!legal(st,c,a))return false;
+  const n=act(st,c,a);if(n.tc&&n.clock[c]<=0&&!n.win){n.win=OPP[c];n.why='time'}
+  st=n;saveHost();sendState();return true;
+}
+function play(a){
+  const c=ctrl();if(!c)return;hov=null;setMsg('');
+  if(mode==='local'){const n=act(st,c,a);if(n.tc&&n.clock[c]<=0&&!n.win){n.win=OPP[c];n.why='time'}hist.push(st);st=n;saveLocal();render();return}
+  if(isHost){hostApply(c,a);render();return}
+  const n=act(st,c,a);n.ts=st.ts?now():null;st=n;render();send({t:'act',a});
+}
+function resign(){
+  if(!mode||st.win)return;
+  if(mode==='local'){hist.push(st);st={...clone(st),win:OPP[st.turn],why:'resign'};saveLocal();render();return}
+  const me=myColor();
+  if(isHost){st={...clone(st),win:OPP[me],why:'resign'};saveHost();sendState()}
+  else{st={...clone(st),win:OPP[me],why:'resign'};send({t:'resign'})}
+  render();
+}
+function rematch(){
+  if(mode==='local'){st=fresh(tcPick);if(st.tc)st.ts=Date.now();hist=[];pendW=null;saveLocal();setMsg('');render();return}
+  if(!isHost){send({t:'rematch'});return}
+  hostColor=OPP[hostColor];st=fresh(st.tc);if(st.tc&&linked())st.ts=Date.now();
+  pendW=null;setMsg('');saveHost();sendState();render();
+}
+setInterval(()=>{
+  if(!mode||st.win||!st.tc||!st.ts)return;
+  tick();
+  if(left(st.turn)>0)return;
+  if(mode==='local'){hist.push(st);st={...clone(st),win:OPP[st.turn],why:'time'};st.clock[OPP[st.win]]=0;saveLocal();render()}
+  else if(isHost){const c=st.turn;st={...clone(st),win:OPP[c],why:'time'};st.clock[c]=0;saveHost();sendState();render()}
+},250);
+
+/* ---------- network (PeerJS, WebRTC напрямую) ---------- */
+const genCode=()=>Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+const send=m=>{try{if(linked())conn.send(m)}catch(e){}};
+const sendState=()=>send({t:'state',st,hc:hostColor,now:Date.now()});
+const saveHost=()=>{if(isHost&&code)store.set('blocade-host',{code,st,hc:hostColor})};
+const saveLocal=()=>store.set('blocade-local',{st,hist:hist.slice(-40)});
+const shareLink=()=>location.href.split('#')[0]+'#'+code;
+const note=t=>{netNote=t;drawPanel()};
+function hasPeer(){if(typeof Peer==='undefined'){setMsg('Не загрузилась библиотека связи (PeerJS). Проверьте интернет и обновите страницу.');render();return false}return true}
+
+function closeNet(){try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}conn=null;peer=null;ping=null;netNote=''}
+function host(c,saved){
+  if(!hasPeer())return;
+  closeNet();isHost=true;mode='online';code=c||genCode();retries=0;
+  if(saved){st=saved.st;hostColor=saved.hc==='w'?'w':'r'}else{st=fresh(tcPick);hostColor='r'}
+  if(st.tc&&st.ts&&!st.win)st.ts=Date.now()-0;
+  hist=[];pendW=null;setMsg('');saveHost();render();
+  startHostPeer();
+}
+function startHostPeer(){
+  note('Регистрируем игру…');
+  peer=new Peer(PFX+code,{debug:0});
+  peer.on('open',()=>note(''));
+  peer.on('connection',cn=>{
+    if(linked()){cn.on('open',()=>{try{cn.send({t:'full'})}catch(e){}setTimeout(()=>cn.close(),400)});return}
+    attach(cn);
+  });
+  peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'){
+      if(retries++<6){note('Код ещё занят, пробуем снова…');try{peer.destroy()}catch(x){}setTimeout(startHostPeer,2500)}
+      else{note('');setMsg('Этот код занят. Нажмите «Выйти» и создайте новую игру.')}
+    }else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){note('Нет связи с сервером соединений, пробуем снова…');setTimeout(()=>{try{peer.reconnect()}catch(x){}},2000)}
+    else if(e.type==='browser-incompatible'){setMsg('Этот браузер не поддерживает WebRTC. Откройте сайт в Chrome, Safari или Firefox.')}
+  });
+}
+function join(c){
+  if(!hasPeer())return;
+  c=(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
+  if(c.length!==4){$('net').textContent='Код — это 4 символа.';return}
+  closeNet();isHost=false;mode='online';code=c;st=fresh(0);hist=[];pendW=null;retries=0;setMsg('');
+  try{if(location.hash!=='#'+c)history.replaceState(null,'','#'+c)}catch(e){}
+  render();note('Подключаемся…');
+  peer=new Peer({debug:0});
+  peer.on('open',dial);
+  peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+  peer.on('error',e=>{
+    if(e.type==='peer-unavailable'){
+      if(retries++<3)setTimeout(dial,2500);
+      else{note('');setMsg('Игра не найдена: проверьте код или попросите друга не закрывать страницу.')}
+    }else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error')note('Нет связи с сервером соединений, пробуем снова…');
+    else if(e.type==='browser-incompatible')setMsg('Этот браузер не поддерживает WebRTC. Откройте сайт в Chrome, Safari или Firefox.');
+  });
+}
+function dial(){if(!peer||peer.destroyed||isHost||mode!=='online')return;note('Подключаемся…');attach(peer.connect(PFX+code,{reliable:true}))}
+function attach(cn){
+  conn=cn;
+  cn.on('open',()=>{
+    if(conn!==cn)return;retries=0;note('');setMsg('');
+    if(isHost){if(st.tc&&!st.ts&&!st.win)st.ts=Date.now();saveHost();sendState()}
+    else send({t:'hello'});
+    send({t:'ping',x:Date.now()});render();
+  });
+  cn.on('data',d=>{if(conn===cn)onData(d)});
+  cn.on('close',()=>{
+    if(conn!==cn)return;conn=null;ping=null;render();
+    if(mode==='online'&&!isHost){note('Связь прервалась, переподключаемся…');retries=0;setTimeout(dial,1500)}
+  });
+  cn.on('error',()=>{});
+}
+function onData(d){
+  if(!d||typeof d!=='object')return;
+  if(d.t==='ping'){send({t:'pong',x:d.x});return}
+  if(d.t==='pong'){if(typeof d.x==='number'){ping=Math.max(0,Date.now()-d.x);drawPanel()}return}
+  if(isHost){
+    const g=OPP[hostColor];
+    if(d.t==='hello')sendState();
+    else if(d.t==='act'){if(!hostApply(g,d.a))sendState();render()}
+    else if(d.t==='resign'&&!st.win){st={...clone(st),win:hostColor,why:'resign'};saveHost();sendState();render()}
+    else if(d.t==='rematch'&&st.win)rematch();
+  }else{
+    if(d.t==='state'&&valid(d.st)){
+      const lag=ping?ping/2:0;offset=(typeof d.now==='number'?d.now+lag-Date.now():0);
+      st=d.st;hostColor=d.hc==='w'?'w':'r';pendW=null;render();
+    }else if(d.t==='full'){setMsg('В этой игре уже два игрока.');closeNet();render()}
+  }
+}
+setInterval(()=>{if(linked())send({t:'ping',x:Date.now()})},3000);
+
+function leave(){
+  if(isHost)store.del('blocade-host');
+  closeNet();mode=null;code=null;isHost=false;st=fresh(tcPick);hist=[];hov=null;pendW=null;setMsg('');
+  store.del('blocade-local');
+  try{if(location.hash)history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  $('net').textContent='Связь идёт напрямую между вашими устройствами — ходы приходят почти мгновенно. Регистрация не нужна.';
+  render();
+}
+
+/* ---------- buttons ---------- */
+for(const b of document.querySelectorAll('#tcs button'))b.onclick=()=>{tcPick=Number(b.dataset.t);
+  for(const o of document.querySelectorAll('#tcs button'))o.setAttribute('aria-pressed',o===b)};
+$('bnew').onclick=()=>host(null,null);
+$('bresume').onclick=()=>{const s=store.get('blocade-host');if(s&&valid(s.st))host(s.code,s)};
+$('fjoin').onsubmit=e=>{e.preventDefault();join($('icode').value)};
+$('blocal').onclick=()=>{closeNet();isHost=false;code=null;mode='local';st=fresh(tcPick);if(st.tc)st.ts=Date.now();hist=[];pendW=null;setMsg('');saveLocal();render()};
+$('bleave').onclick=leave;
+$('brem').onclick=rematch;
+$('bres').onclick=resign;
+$('bundo').onclick=()=>{if(hist.length){st=hist.pop();if(st.tc&&!st.win)st.ts=Date.now();pendW=null;setMsg('');saveLocal();render()}};
+$('bcopy').onclick=async()=>{const l=shareLink();try{await navigator.clipboard.writeText(l);$('bcopy').textContent='Ссылка скопирована'}catch(e){$('bcopy').textContent=l}setTimeout(()=>$('bcopy').textContent='Скопировать ссылку для друга',2500)};
+$('bshare').onclick=async()=>{try{await navigator.share({title:'Blocade',text:'Сыграем в Blocade? Код: '+code,url:shareLink()})}catch(e){}};
+
+/* ---------- start ---------- */
+{
+  const h=(location.hash||'').slice(1).toUpperCase(),saved=store.get('blocade-host');
+  if(/^[A-Z0-9]{4}$/.test(h)){
+    if(saved&&saved.code===h&&valid(saved.st))host(h,saved);else join(h);
+  }else{
+    const l=store.get('blocade-local');
+    if(l&&valid(l.st)&&!l.st.win){mode='local';st=l.st;hist=Array.isArray(l.hist)?l.hist:[];if(st.tc)st.ts=Date.now()}
+    render();
+  }
+}
+}
+</script>
+</body>
+</html>
